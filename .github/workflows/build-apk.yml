@@ -1,3 +1,4 @@
+
 name: Build Robo Sword APK
 
 on:
@@ -17,6 +18,7 @@ jobs:
       - name: Unpack game project
         run: |
           unzip -o robo_sword_mvp.zip -d game
+          find game -name export_presets.cfg -exec sed -i 's/screen\/orientation=landscape/screen\/orientation=2/' {} \;
           ls -la game
 
       - name: Setup Java
@@ -28,7 +30,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK
+      - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Download Godot
@@ -38,7 +40,7 @@ jobs:
           chmod +x Godot_v4.3-stable_linux.x86_64
           sudo mv Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
 
-      - name: Install export templates
+      - name: Install Godot export templates
         run: |
           mkdir -p ~/.local/share/godot/export_templates/4.3.stable
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
@@ -51,7 +53,7 @@ jobs:
       - name: Export APK
         run: godot --headless --path game --export-debug "Android" robo-sword.apk
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: robo-sword-apk
