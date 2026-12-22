@@ -24,68 +24,83 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses
+          yes | sdkmanager --licenses || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Download Godot 4.3
+      - name: Download Godot
         run: |
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
           unzip -q Godot_v4.3-stable_linux.x86_64.zip
           chmod +x Godot_v4.3-stable_linux.x86_64
           mv Godot_v4.3-stable_linux.x86_64 godot
 
-      - name: Install Godot export templates
+      - name: Install export templates
         run: |
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
           mkdir -p ~/.local/share/godot/export_templates/4.3.stable
           unzip -q Godot_v4.3-stable_export_templates.tpz -d /tmp/godot_templates
           cp /tmp/godot_templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
 
-      - name: Unpack and fix Godot project
+      - name: Unpack project
         run: |
           unzip -o robo_sword_mvp.zip -d game
 
+      - name: Fix Android export settings
+        run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          p = Path("game/export_presets.cfg")
-          if p.exists():
-              text = p.read_text(encoding="utf-8")
-              text = re.sub(r'(?m)^screen/orientation=.*\n?', '', text)
-              text = re.sub(r'(?m)^gradle_build/min_sdk=.*\n?', '', text)
-              text = re.sub(r'(?m)^gradle_build/target_sdk=.*\n?', '', text)
-              text = text.replace('screen/orientation="landscape"', '')
-              p.write_text(text, encoding="utf-8")
-
           project = Path("game/project.godot")
-          if project.exists():
-              text = project.read_text(encoding="utf-8")
-              if "display/window/handheld/orientation=" not in text:
-                  text += "\ndisplay/window/handheld/orientation=2\n"
+          text = project.read_text(encoding="utf-8")
+
+          settings = {
+              "rendering/textures/vram_compression/import_etc2_astc": "true",
+              "display/window/handheld/orientation": "2"
+          }
+
+          for key, value in settings.items():
+              pattern = rf'(?m)^{re.escape(key)}=.*$'
+              if re.search(pattern, text):
+                  text = re.sub(pattern, f'{key}={value}', text)
               else:
-                  text = re.sub(
-                      r'(?m)^display/window/handheld/orientation=.*$',
-                      'display/window/handheld/orientation=2',
-                      text
-                  )
-              project.write_text(text, encoding="utf-8")
+                  text += f'\n{key}={value}\n'
+
+          project.write_text(text, encoding="utf-8")
+
+          preset = Path("game/export_presets.cfg")
+          cfg = preset.read_text(encoding="utf-8")
+
+          cfg = re.sub(r'(?m)^screen/orientation=.*$', '', cfg)
+          cfg = re.sub(r'(?m)^gradle_build/min_sdk=.*$', '', cfg)
+          cfg = re.sub(r'(?m)^gradle_build/target_sdk=.*$', '', cfg)
+
+          cfg = cfg.replace('screen/orientation="landscape"', '')
+
+          preset.write_text(cfg, encoding="utf-8")
+
+          print("Fixed Android export configuration.")
+          print("ETC2 ASTC enabled.")
+          print("Landscape orientation set.")
+          print("Removed incompatible SDK overrides.")
           PY
 
-      - name: Import game project
+      - name: Verify Android preset
         run: |
           ./godot --headless --path game --editor --quit
+          echo "Export presets:"
+          cat game/export_presets.cfg
+          echo "Project settings:"
+          grep -E "etc2_astc|orientation" game/project.godot || true
 
       - name: Export APK
         run: |
           ./godot --headless --path game --export-debug "Android" game/robo-sword.apk
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Robo-Sword-APK
