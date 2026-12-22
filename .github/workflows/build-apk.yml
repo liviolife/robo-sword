@@ -23,32 +23,35 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          sdkmanager "platform-tools"
+          sdkmanager "platforms;android-34"
+          sdkmanager "build-tools;34.0.0"
 
-      - name: Download Godot
+      - name: Download Godot 4.3
         run: |
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
           unzip -q Godot_v4.3-stable_linux.x86_64.zip
           chmod +x Godot_v4.3-stable_linux.x86_64
           mv Godot_v4.3-stable_linux.x86_64 godot
 
-      - name: Install export templates
+      - name: Download Godot export templates
         run: |
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
           mkdir -p ~/.local/share/godot/export_templates/4.3.stable
           unzip -q Godot_v4.3-stable_export_templates.tpz -d /tmp/godot_templates
           cp /tmp/godot_templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
 
-      - name: Unpack project
+      - name: Unpack game project
         run: |
           unzip -o robo_sword_mvp.zip -d game
 
-      - name: Fix Android export settings
+      - name: Fix Android export configuration
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -58,8 +61,8 @@ jobs:
           text = project.read_text(encoding="utf-8")
 
           settings = {
-              "rendering/textures/vram_compression/import_etc2_astc": "true",
-              "display/window/handheld/orientation": "2"
+              "display/window/handheld/orientation": "2",
+              "rendering/textures/vram_compression/import_etc2_astc": "true"
           }
 
           for key, value in settings.items():
@@ -82,25 +85,19 @@ jobs:
 
           preset.write_text(cfg, encoding="utf-8")
 
-          print("Fixed Android export configuration.")
-          print("ETC2 ASTC enabled.")
-          print("Landscape orientation set.")
-          print("Removed incompatible SDK overrides.")
+          print("Android export settings fixed.")
+          print("Landscape orientation configured.")
           PY
 
-      - name: Verify Android preset
+      - name: Import Godot project
         run: |
           ./godot --headless --path game --editor --quit
-          echo "Export presets:"
-          cat game/export_presets.cfg
-          echo "Project settings:"
-          grep -E "etc2_astc|orientation" game/project.godot || true
 
       - name: Export APK
         run: |
           ./godot --headless --path game --export-debug "Android" game/robo-sword.apk
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Robo-Sword-APK
