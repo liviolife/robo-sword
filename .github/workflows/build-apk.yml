@@ -1,94 +1,84 @@
-
+э
 name: Build Robo Sword APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: Build Android APK
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack game project
-        run: |
-          unzip -o robo_sword_mvp.zip -d game
-
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools"
+          packages: 'platform-tools'
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager --install \
-            "platforms;android-34" \
-            "build-tools;34.0.0" \
-            "cmake;3.10.2.4988404" \
-            "ndk;23.2.8568313"
           yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Download Godot 4.3
         run: |
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
-          unzip -o Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip
           chmod +x Godot_v4.3-stable_linux.x86_64
           mv Godot_v4.3-stable_linux.x86_64 godot
 
-      - name: Download Godot export templates
+      - name: Install Godot export templates
         run: |
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
           mkdir -p ~/.local/share/godot/export_templates/4.3.stable
-          unzip -o Godot_v4.3-stable_export_templates.tpz -d godot_templates
-          cp godot_templates/templates/android_debug.apk ~/.local/share/godot/export_templates/4.3.stable/
-          cp godot_templates/templates/android_release.apk ~/.local/share/godot/export_templates/4.3.stable/
-          cp godot_templates/templates/android_source.zip ~/.local/share/godot/export_templates/4.3.stable/
+          unzip -q Godot_v4.3-stable_export_templates.tpz -d /tmp/godot_templates
+          cp /tmp/godot_templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
 
-      - name: Fix Android export preset
+      - name: Unpack and fix Godot project
         run: |
+          unzip -o robo_sword_mvp.zip -d game
+
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           p = Path("game/export_presets.cfg")
-          s = p.read_text()
+          if p.exists():
+              text = p.read_text(encoding="utf-8")
+              text = re.sub(r'(?m)^screen/orientation=.*\n?', '', text)
+              text = re.sub(r'(?m)^gradle_build/min_sdk=.*\n?', '', text)
+              text = re.sub(r'(?m)^gradle_build/target_sdk=.*\n?', '', text)
+              text = text.replace('screen/orientation="landscape"', '')
+              p.write_text(text, encoding="utf-8")
 
-          s = s.replace(
-              "gradle_build/use_gradle_build=true",
-              "gradle_build/use_gradle_build=false"
-          )
-
-          lines = []
-          for line in s.splitlines():
-              if "gradle_build/min_sdk=" in line:
-                  continue
-              if "gradle_build/target_sdk=" in line:
-                  continue
-              lines.append(line)
-
-          p.write_text("\n".join(lines) + "\n")
+          project = Path("game/project.godot")
+          if project.exists():
+              text = project.read_text(encoding="utf-8")
+              if "display/window/handheld/orientation=" not in text:
+                  text += "\ndisplay/window/handheld/orientation=2\n"
+              else:
+                  text = re.sub(
+                      r'(?m)^display/window/handheld/orientation=.*$',
+                      'display/window/handheld/orientation=2',
+                      text
+                  )
+              project.write_text(text, encoding="utf-8")
           PY
-
-      - name: Configure Android paths
-        run: |
-          mkdir -p ~/.config/godot
-          cat > ~/.config/godot/editor_settings-4.3.tres <<EOF
-          [resource]
-          config_version = 5
-          export/android/android_sdk_path = "$ANDROID_HOME"
-          export/android/java_sdk_path = "$JAVA_HOME"
-          EOF
 
       - name: Import game project
         run: |
-          ./godot --headless --editor --path game --import
           ./godot --headless --path game --editor --quit
 
       - name: Export APK
@@ -101,4 +91,4 @@ jobs:
           name: Robo-Sword-APK
           path: game/robo-sword.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
