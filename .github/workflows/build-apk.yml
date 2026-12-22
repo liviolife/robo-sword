@@ -1,14 +1,11 @@
 
 name: Build Robo Sword APK
 
-'on':
+on:
   workflow_dispatch:
   push:
     branches:
       - main
-
-permissions:
-  contents: read
 
 jobs:
   build:
@@ -26,11 +23,11 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses || true
+          yes | sdkmanager --licenses
           sdkmanager "platform-tools"
           sdkmanager "platforms;android-34"
           sdkmanager "build-tools;34.0.0"
@@ -53,59 +50,70 @@ jobs:
         run: |
           unzip -o robo_sword_mvp.zip -d game
 
-      - name: Fix Android export settings
+      - name: Fix project export settings
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
           project = Path("game/project.godot")
+
+          if not project.exists():
+              raise SystemExit("ERROR: game/project.godot not found")
+
           text = project.read_text(encoding="utf-8")
 
-          if "[rendering]" not in text:
-              text += "\n[rendering]\n"
+          key = "display/window/handheld/orientation"
+          value = "2"
 
-          lines = text.splitlines()
-          in_rendering = False
-          found = False
+          pattern = rf'(?m)^{re.escape(key)}=.*$'
 
-          key = "textures/vram_compression/import_etc2_astc"
+          if re.search(pattern, text):
+              text = re.sub(pattern, f'{key}={value}', text)
+          else:
+              text += f'\n{key}={value}\n'
 
-          for i, line in enumerate(lines):
-              if line.strip().startswith("["):
-                  in_rendering = line.strip() == "[rendering]"
-
-              if in_rendering and line.strip().startswith(key + "="):
-                  lines[i] = key + "=true"
-                  found = True
-
-          if not found:
-              lines.append("")
-              lines.append("[rendering]")
-              lines.append(key + "=true")
-
-          project.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          project.write_text(text, encoding="utf-8")
 
           preset = Path("game/export_presets.cfg")
+
+          if not preset.exists():
+              raise SystemExit("ERROR: export_presets.cfg not found")
+
           cfg = preset.read_text(encoding="utf-8")
 
-          cfg = re.sub(r'(?m)^screen/orientation=.*\n?', '', cfg)
-          cfg = re.sub(r'(?m)^gradle_build/min_sdk=.*\n?', '', cfg)
-          cfg = re.sub(r'(?m)^gradle_build/target_sdk=.*\n?', '', cfg)
+          if '[preset.0]' not in cfg:
+              raise SystemExit("ERROR: Android export preset not found")
 
-          preset.write_text(cfg, encoding="utf-8")
+          if 'platform="Android"' not in cfg:
+              raise SystemExit("ERROR: Export preset is not Android")
 
-          print("ETC2/ASTC texture compression enabled.")
-          print("Android export preset cleaned.")
+          print("Godot project settings updated.")
+          print("Android export preset found.")
+          print("Landscape orientation configured.")
           PY
 
       - name: Import Godot project
         run: |
           ./godot --headless --path game --editor --quit
 
+      - name: Check Android export preset
+        run: |
+          ./godot --headless --path game --export-debug "Android" /tmp/test.apk --quit
+        continue-on-error: true
+
       - name: Export APK
         run: |
-          ./godot --headless --verbose --path game --export-debug "Android" game/robo-sword.apk
+          ./godot --headless --path game --export-debug "Android" robo-sword.apk
+
+      - name: Verify APK
+        run: |
+          if [ ! -f game/robo-sword.apk ]; then
+            echo "ERROR: APK was not created in game folder"
+            exit 1
+          fi
+
+          ls -lh game/robo-sword.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
