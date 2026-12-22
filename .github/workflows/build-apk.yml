@@ -3,9 +3,6 @@ name: Build Robo Sword APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 jobs:
   build:
@@ -15,47 +12,56 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack and fix Godot project
+      - name: Unpack game project
         run: |
           unzip -o robo_sword_mvp.zip -d game
-          find game -name export_presets.cfg -exec sed -i '/^gradle_build\/min_sdk=/d; /^gradle_build\/target_sdk=/d; s/^screen\/orientation=landscape$/screen\/orientation=2/' {} \;
-          echo "Export preset fixed"
-          cat game/export_presets.cfg
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
 
       - name: Install Android SDK packages
-        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+        run: |
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Download Godot
         run: |
-          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          wget https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
           unzip Godot_v4.3-stable_linux.x86_64.zip
           chmod +x Godot_v4.3-stable_linux.x86_64
-          sudo mv Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+          mv Godot_v4.3-stable_linux.x86_64 godot
 
-      - name: Install Godot export templates
+      - name: Download Godot export templates
         run: |
+          wget https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
           mkdir -p ~/.local/share/godot/export_templates/4.3.stable
-          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
-          unzip -q Godot_v4.3-stable_export_templates.tpz -d templates
-          cp -r templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+          unzip -o Godot_v4.3-stable_export_templates.tpz -d templates
+          cp templates/templates/android_debug.apk ~/.local/share/godot/export_templates/4.3.stable/
+          cp templates/templates/android_release.apk ~/.local/share/godot/export_templates/4.3.stable/
+          cp templates/templates/android_source.zip ~/.local/share/godot/export_templates/4.3.stable/
+          cp templates/templates/version.txt ~/.local/share/godot/export_templates/4.3.stable/
+
+      - name: Install Android build template in project
+        run: |
+          mkdir -p game/android/build
+          unzip -o ~/.local/share/godot/export_templates/4.3.stable/android_source.zip -d game/android/build
 
       - name: Import game project
-        run: godot --headless --editor --path game --quit
+        run: |
+          ./godot --headless --path game --editor --quit
 
       - name: Export APK
-        run: godot --headless --path game --export-debug "Android" robo-sword.apk
+        run: |
+          ./godot --headless --path game --export-debug "Android" game/robo-sword.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: robo-sword-apk
-          path: robo-sword.apk
+          name: Robo-Sword-APK
+          path: game/robo-sword.apk
+          if-no-files-found: error
