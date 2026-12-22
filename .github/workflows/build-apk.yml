@@ -15,11 +15,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack game project
+      - name: Unpack and fix Godot project
         run: |
           unzip -o robo_sword_mvp.zip -d game
-          find game -name export_presets.cfg -exec sed -i 's/screen\/orientation=landscape/screen\/orientation=2/' {} \;
-          ls -la game
+          find game -name export_presets.cfg -exec sed -i '/^gradle_build\/min_sdk=/d; /^gradle_build\/target_sdk=/d; s/^screen\/orientation=landscape$/screen\/orientation=2/' {} \;
+          echo "Export preset fixed"
+          cat game/export_presets.cfg
 
       - name: Setup Java
         uses: actions/setup-java@v4
