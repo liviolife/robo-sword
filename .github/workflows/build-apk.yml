@@ -53,17 +53,51 @@ jobs:
         run: |
           unzip -o robo_sword_mvp.zip -d game
 
-      - name: Fix Android export preset
+      - name: Fix Android export settings
         run: |
-          sed -i '/^screen\/orientation=/d' game/export_presets.cfg
-          sed -i '/^gradle_build\/min_sdk=/d' game/export_presets.cfg
-          sed -i '/^gradle_build\/target_sdk=/d' game/export_presets.cfg
-          sed -i 's/^gradle_build\/use_gradle_build=.*/gradle_build\/use_gradle_build=false/' game/export_presets.cfg
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
 
-      - name: Set landscape orientation
-        run: |
-          sed -i '/^display\/window\/handheld\/orientation=/d' game/project.godot
-          echo 'display/window/handheld/orientation=1' >> game/project.godot
+          project = Path("game/project.godot")
+          text = project.read_text(encoding="utf-8")
+
+          if "[rendering]" not in text:
+              text += "\n[rendering]\n"
+
+          lines = text.splitlines()
+          in_rendering = False
+          found = False
+
+          key = "textures/vram_compression/import_etc2_astc"
+
+          for i, line in enumerate(lines):
+              if line.strip().startswith("["):
+                  in_rendering = line.strip() == "[rendering]"
+
+              if in_rendering and line.strip().startswith(key + "="):
+                  lines[i] = key + "=true"
+                  found = True
+
+          if not found:
+              lines.append("")
+              lines.append("[rendering]")
+              lines.append(key + "=true")
+
+          project.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+          preset = Path("game/export_presets.cfg")
+          cfg = preset.read_text(encoding="utf-8")
+
+          cfg = re.sub(r'(?m)^screen/orientation=.*\n?', '', cfg)
+          cfg = re.sub(r'(?m)^gradle_build/min_sdk=.*\n?', '', cfg)
+          cfg = re.sub(r'(?m)^gradle_build/target_sdk=.*\n?', '', cfg)
+
+          preset.write_text(cfg, encoding="utf-8")
+
+          print("ETC2/ASTC texture compression enabled.")
+          print("Android export preset cleaned.")
+          PY
 
       - name: Import Godot project
         run: |
@@ -71,7 +105,7 @@ jobs:
 
       - name: Export APK
         run: |
-          ./godot --headless --path game --export-debug "Android" game/robo-sword.apk
+          ./godot --headless --verbose --path game --export-debug "Android" game/robo-sword.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
