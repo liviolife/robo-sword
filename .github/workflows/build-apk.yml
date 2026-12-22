@@ -1,7 +1,7 @@
 
 name: Build Robo Sword APK
 
-on:
+'on':
   workflow_dispatch:
   push:
     branches:
@@ -26,7 +26,7 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install Android SDK packages
         run: |
@@ -53,74 +53,17 @@ jobs:
         run: |
           unzip -o robo_sword_mvp.zip -d game
 
-      - name: Fix Android export configuration
+      - name: Fix Android export preset
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
+          sed -i '/^screen\/orientation=/d' game/export_presets.cfg
+          sed -i '/^gradle_build\/min_sdk=/d' game/export_presets.cfg
+          sed -i '/^gradle_build\/target_sdk=/d' game/export_presets.cfg
+          sed -i 's/^gradle_build\/use_gradle_build=.*/gradle_build\/use_gradle_build=false/' game/export_presets.cfg
 
-          project = Path("game/project.godot")
-          text = project.read_text(encoding="utf-8")
-
-          key = "display/window/handheld/orientation"
-          value = "1"
-
-          lines = text.splitlines()
-          found = False
-
-          for i, line in enumerate(lines):
-              if line.strip().startswith(key + "="):
-                  lines[i] = key + "=" + value
-                  found = True
-
-          if not found:
-              lines.append(key + "=" + value)
-
-          project.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-          preset_text = '''[preset.0]
-
-name="Android"
-platform="Android"
-runnable=true
-dedicated_server=false
-custom_features=""
-export_filter="all_resources"
-include_filter=""
-exclude_filter=""
-export_path="robo-sword.apk"
-encryption_include_filters=""
-encryption_exclude_filters=""
-encrypt_pck=false
-encrypt_directory=false
-
-[preset.0.options]
-
-custom_template/debug=""
-custom_template/release=""
-gradle_build/use_gradle_build=false
-gradle_build/gradle_build_directory=""
-gradle_build/android_source_template=""
-gradle_build/compress_native_libraries=false
-gradle_build/export_format=0
-architectures/armeabi-v7a=false
-architectures/arm64-v8a=true
-architectures/x86=false
-architectures/x86_64=false
-version/code=1
-version/name="0.1.0"
-package/unique_name="com.example.roboswordcathedral"
-package/name="Robo Sword"
-package/signed=true
-screen/immersive_mode=true
-'''
-
-          Path("game/export_presets.cfg").write_text(
-              preset_text, encoding="utf-8"
-          )
-
-          print("Godot 4.3 Android preset recreated.")
-          print("Landscape orientation set in project settings.")
-          PY
+      - name: Set landscape orientation
+        run: |
+          sed -i '/^display\/window\/handheld\/orientation=/d' game/project.godot
+          echo 'display/window/handheld/orientation=1' >> game/project.godot
 
       - name: Import Godot project
         run: |
